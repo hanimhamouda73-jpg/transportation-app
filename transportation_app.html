@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Transportation Problem Solver</title>
+<meta name="claude:search" content="Interactive transportation problem solver for operations research. Enter supply, demand and unit costs, then compare North-West Corner, Least Cost and Vogel approximation methods and get the optimal shipping plan with MODI. Includes Powerco and Pelangi Furniture examples. Dark and light themes.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f1f5f9;--card:#fff;--txt:#0f172a;--dim:#64748b;--acc:#0284c7;--ok:#16a34a;--okbg:#dcfce7;--bd:#cbd5e1;--warn:#ca8a04;--bad:#dc2626;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#162033;--txt:#e2e8f0;--dim:#94a3b8;--acc:#38bdf8;--ok:#4ade80;--okbg:#14532d;--bd:#2a3a55;--warn:#facc15;--bad:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1220;--card:#162033;--txt:#e2e8f0;--dim:#94a3b8;--acc:#38bdf8;--ok:#4ade80;--okbg:#14532d;--bd:#2a3a55;--warn:#facc15;--bad:#f87171;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 10px;color:var(--acc)}
+.sub{color:var(--dim);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--dim);gap:3px}
+select,input,button{font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px 9px}
+input{width:72px;text-align:center}
+button{cursor:pointer;background:var(--acc);color:#fff;border:0;font-weight:600}
+button.sec{background:var(--bg);color:var(--txt);border:1px solid var(--bd)}
+.scroll{overflow-x:auto}
+table{border-collapse:separate;border-spacing:4px;margin:0 auto}
+th{font-size:12px;color:var(--acc);padding:2px 6px;white-space:nowrap}
+td{text-align:center;min-width:66px;border-radius:8px;padding:6px 4px;background:var(--bg);color:var(--dim);font-size:13px}
+td.al{background:var(--okbg);color:var(--ok);font-weight:700}
+td.z{color:var(--warn)}td small{display:block;font-weight:400;opacity:.8}
+td.h{background:none;font-weight:700;color:var(--txt)}
+.big{text-align:center;font-size:24px;font-weight:800;color:var(--ok);padding:16px}
+.big small{display:block;font-size:13px;font-weight:500;color:var(--dim)}
+.best{color:var(--ok);font-weight:700}.bad{color:var(--bad)}
+ul{margin:8px 0 0;padding-left:20px}ol{margin:6px 0 10px;padding-left:22px;font-size:13px}li{margin:2px 0}details p{margin:10px 0 2px}
+details{margin-top:8px}summary{cursor:pointer;font-weight:600}
+.err{color:var(--bad);margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>🚚 Transportation Problem Solver</h1>
+<p class="sub">North-West Corner · Least Cost · Vogel (VAM) · MODI optimization</p>
+
+<section class="card">
+<h2>1. Problem data</h2>
+<div class="row">
+<label>Example<select id="preset"><option value="p">Powerco (3×4)</option><option value="q">Pelangi Furniture (3×3)</option><option value="c">Custom</option></select></label>
+<label>Sources<input id="m" type="number" min="1" max="8" value="3"></label>
+<label>Destinations<input id="n" type="number" min="1" max="8" value="4"></label>
+<button class="sec" id="build">Resize grid</button>
+</div>
+<div class="scroll" style="margin-top:12px"><table id="grid"></table></div>
+<div class="row" style="margin-top:12px"><button id="solve">Solve</button><button class="sec" id="theme">Theme</button></div>
+<div class="err" id="err"></div>
+</section>
+
+<div id="out"></div>
+</main>
+
+<script>
+/* ---------------- algorithms ---------------- */
+const sum=a=>a.reduce((x,y)=>x+y,0);
+let LOG=null,NM={src:[],dst:[]};const lg=t=>{if(LOG)LOG.push(t)};const nm=(i,j)=>NM.src[i]+" → "+NM.dst[j];
+function balance(c,s,d,src,dst){c=c.map(r=>[...r]);s=[...s];d=[...d];src=[...src];dst=[...dst];
+ const ts=sum(s),td=sum(d);
+ if(ts>td){c.forEach(r=>r.push(0));d.push(ts-td);dst.push("Dummy")}
+ else if(td>ts){c.push(d.map(()=>0));s.push(td-ts);src.push("Dummy")}
+ return{c,s,d,src,dst}}
+const empty=(m,n)=>Array.from({length:m},()=>Array(n).fill(null));
+function nwcr(c,s0,d0){const m=s0.length,n=d0.length,s=[...s0],d=[...d0],a=empty(m,n);let i=0,j=0;
+ while(i<m&&j<n){const q=Math.min(s[i],d[j]);lg("Take "+nm(i,j)+": min(supply "+s[i]+", demand "+d[j]+") = "+q+" units");a[i][j]=q;s[i]-=q;d[j]-=q;
+  if(s[i]==0&&d[j]==0){if(i<m-1)i++;else j++}else if(s[i]==0)i++;else j++}
+ return a}
+function minCell(R,C,c){let b=null;for(const i of R)for(const j of C)if(!b||c[i][j]<c[b[0]][b[1]])b=[i,j];return b}
+function greedy(c,s0,d0,pick){const m=s0.length,n=d0.length,s=[...s0],d=[...d0],a=empty(m,n);
+ const R=new Set([...Array(m).keys()]),C=new Set([...Array(n).keys()]);
+ while(R.size&&C.size){const[i,j]=pick(R,C,c);const q=Math.min(s[i],d[j]);lg("Choose "+nm(i,j)+" (cost "+c[i][j]+"): min(supply "+s[i]+", demand "+d[j]+") = "+q+" units");a[i][j]=q;s[i]-=q;d[j]-=q;
+  if(s[i]==0&&d[j]==0){lg("Both are satisfied, so cross out only one line");if(R.size>1)R.delete(i);else C.delete(j)}else if(s[i]==0){lg(NM.src[i]+" is used up: cross it out");R.delete(i)}else{lg(NM.dst[j]+" is satisfied: cross it out");C.delete(j)}}
+ return a}
+const lcm=(c,s,d)=>greedy(c,s,d,minCell);
+function vamPick(R,C,c){if(R.size==1||C.size==1)return minCell(R,C,c);
+ const pen=a=>{a.sort((x,y)=>x-y);return a[1]-a[0]};let b=null;const P=[];
+ for(const i of R){const p=pen([...C].map(j=>c[i][j]));P.push(NM.src[i]+" = "+p);if(!b||p>b[0])b=[p,"r",i]}
+ for(const j of C){const p=pen([...R].map(i=>c[i][j]));P.push(NM.dst[j]+" = "+p);if(p>b[0])b=[p,"c",j]}
+ lg("Penalties: "+P.join(", ")+". Largest is "+(b[1]=="r"?NM.src[b[2]]:NM.dst[b[2]])+" ("+b[0]+"), so use its cheapest cell");if(b[1]=="r"){const i=b[2];let j=[...C][0];for(const k of C)if(c[i][k]<c[i][j])j=k;return[i,j]}
+ const j=b[2];let i=[...R][0];for(const k of R)if(c[k][j]<c[i][j])i=k;return[i,j]}
+const vam=(c,s,d)=>greedy(c,s,d,vamPick);
+function findLoop(cells,st){const eq=(p,q)=>p[0]==q[0]&&p[1]==q[1];
+ function dfs(path,h){const[i,j]=path[path.length-1];
+  for(const p of cells){const ok=h?(p[0]==i&&p[1]!=j):(p[1]==j&&p[0]!=i);if(!ok)continue;
+   if(eq(p,st)&&path.length>=4&&path.length%2==0)return path;
+   if(path.some(q=>eq(q,p)))continue;
+   const r=dfs(path.concat([p]),!h);if(r)return r}
+  return null}
+ return dfs([st],true)||dfs([st],false)}
+function modi(c,a0){const a=a0.map(r=>[...r]),m=a.length,n=a[0].length;
+ for(let it=0;it<1000;it++){
+  const B=[];for(let i=0;i<m;i++)for(let j=0;j<n;j++)if(a[i][j]!==null)B.push([i,j]);
+  const u=Array(m).fill(null),v=Array(n).fill(null);u[0]=0;
+  for(let ch=true;ch;){ch=false;for(const[i,j]of B){
+   if(u[i]!==null&&v[j]===null){v[j]=c[i][j]-u[i];ch=true}
+   else if(v[j]!==null&&u[i]===null){u[i]=c[i][j]-v[j];ch=true}}}
+  lg("Iteration "+(it+1)+": u = ["+u.join(", ")+"], v = ["+v.join(", ")+"] (from u + v = cost on used cells)");const dl2=[];let best=null;
+  for(let i=0;i<m;i++)for(let j=0;j<n;j++)if(a[i][j]===null){const dl=c[i][j]-u[i]-v[j];dl2.push(nm(i,j)+": "+dl);if(dl<0&&(!best||dl<best[0]))best=[dl,i,j]}
+  lg("Empty cells (cost − u − v): "+dl2.join(" · "));if(!best){lg("None is negative, so this solution is optimal");return{a,it}}
+  const st=[best[1],best[2]],loop=findLoop(B.concat([st]),st);
+  const minus=loop.filter((_,k)=>k%2==1),th=Math.min(...minus.map(([x,y])=>a[x][y]));
+  const lv=minus.find(([x,y])=>a[x][y]==th);lg("Most negative: "+nm(best[1],best[2])+" ("+best[0]+" per unit). Shift "+th+" units around the loop; "+nm(lv[0],lv[1])+" leaves");
+  loop.forEach(([x,y],k)=>{const cur=a[x][y]||0;a[x][y]=k%2==0?cur+th:cur-th});
+  a[lv[0]][lv[1]]=null}
+ throw new Error("MODI did not converge")}
+const cost=(c,a)=>a.reduce((t,r,i)=>t+r.reduce((u,x,j)=>u+c[i][j]*(x||0),0),0);
+/* ---------------- end algorithms ---------------- */
+
+const PRESETS={
+ p:{c:[[8,6,10,9],[9,12,13,7],[14,9,16,5]],s:[35,50,40],d:[45,20,30,30],src:["Plant 1","Plant 2","Plant 3"],dst:["City 1","City 2","City 3","City 4"]},
+ q:{c:[[11,7,10],[12,6,4],[15,10,6]],s:[150,175,275],d:[300,100,200],src:["Factory 1","Factory 2","Factory 3"],dst:["School 1","School 2","School 3"]}};
+const $=id=>document.getElementById(id);
+let names={src:[],dst:[]};
+
+function grid(m,n,P){
+ names=P?{src:P.src,dst:P.dst}:{src:Array.from({length:m},(_,i)=>"Source "+(i+1)),dst:Array.from({length:n},(_,j)=>"Dest "+(j+1))};
+ let h="<tr><th></th>"+names.dst.map(x=>"<th>"+x+"</th>").join("")+"<th>Supply</th></tr>";
+ for(let i=0;i<m;i++){h+="<tr><th>"+names.src[i]+"</th>";
+  for(let j=0;j<n;j++)h+='<td class="h"><input data-k="c" data-i="'+i+'" data-j="'+j+'" type="number" min="0" value="'+(P?P.c[i][j]:"")+'"></td>';
+  h+='<td class="h"><input data-k="s" data-i="'+i+'" type="number" min="0" value="'+(P?P.s[i]:"")+'"></td></tr>'}
+ h+="<tr><th>Demand</th>";
+ for(let j=0;j<n;j++)h+='<td class="h"><input data-k="d" data-j="'+j+'" type="number" min="0" value="'+(P?P.d[j]:"")+'"></td>';
+ $("grid").innerHTML=h+"<td></td></tr>"}
+function readGrid(){const m=names.src.length,n=names.dst.length;
+ const c=Array.from({length:m},()=>Array(n).fill(0)),s=Array(m).fill(0),d=Array(n).fill(0);
+ for(const e of document.querySelectorAll("#grid input")){const v=e.value===""?NaN:Number(e.value);
+  if(!Number.isFinite(v)||v<0)throw new Error("Please fill every cell with a number that is zero or more.");
+  const k=e.dataset.k,i=+e.dataset.i,j=+e.dataset.j;
+  if(k=="c")c[i][j]=v;else if(k=="s")s[i]=v;else d[j]=v}
+ return{c,s,d,src:names.src,dst:names.dst}}
+
+function tbl(c,a,s,d,src,dst){
+ let h="<div class='scroll'><table><tr><th></th>"+dst.map(x=>"<th>"+x+"</th>").join("")+"<th>Supply</th></tr>";
+ a.forEach((r,i)=>{h+="<tr><th>"+src[i]+"</th>"+r.map((x,j)=>x===null?"<td>c="+c[i][j]+"</td>":x>0?"<td class='al'>"+x+"<small>c="+c[i][j]+"</small></td>":"<td class='z'>0<small>c="+c[i][j]+"</small></td>").join("")+"<td class='h'>"+s[i]+"</td></tr>"});
+ return h+"<tr><th>Demand</th>"+d.map(x=>"<td class='h'>"+x+"</td>").join("")+"<td></td></tr></table></div>"}
+
+function solve(){
+ const out=$("out"),err=$("err");err.textContent="";
+ try{
+  const D=readGrid();
+  if(sum(D.s)==0||sum(D.d)==0)throw new Error("Supply and demand must be greater than zero.");
+  const B=balance(D.c,D.s,D.d,D.src,D.dst),{c,s,d,src,dst}=B;
+  const M=[["North-West Corner",nwcr],["Least Cost",lcm],["Vogel (VAM)",vam]];
+  NM={src,dst};const R=M.map(([name,f])=>{LOG=[];const a=f(c,s,d),s1=LOG;LOG=[];const o=modi(c,a),s2=LOG;LOG=null;return{name,a,s1,s2,init:cost(c,a),opt:cost(c,o.a),it:o.it,oa:o.a}});
+  const best=Math.min(...R.map(r=>r.init)),worst=Math.max(...R.map(r=>r.init)),fin=R[2];
+  let h="<section class='card'><div class='big'>Minimum total cost = "+fin.opt+"<small>Supply "+sum(s)+" · Demand "+sum(d)+(sum(D.s)!=sum(D.d)?" · unbalanced, dummy added":" · balanced")+"</small></div></section>";
+  h+="<section class='card'><h2>Comparison of the three methods</h2><div class='scroll'><table><tr><th>Method</th><th>Initial cost</th><th>After MODI</th><th>MODI steps</th></tr>"+
+   R.map(r=>"<tr><td class='h'>"+r.name+"</td><td class='h "+(r.init==best?"best":r.init==worst&&best!=worst?"bad":"")+"'>"+r.init+(r.init==best?" ★":"")+"</td><td class='h best'>"+r.opt+"</td><td class='h'>"+r.it+"</td></tr>").join("")+"</table></div></section>";
+  h+="<section class='card'><h2>Optimal solution</h2>"+tbl(c,fin.oa,s,d,src,dst)+"<ul>";
+  fin.oa.forEach((r,i)=>r.forEach((q,j)=>{if(q)h+="<li><b>"+src[i]+" → "+dst[j]+"</b>: "+q+" units × "+c[i][j]+" = "+q*c[i][j]+"</li>"}));
+  h+="</ul></section><section class='card'><h2>Step-by-step solution</h2>"+
+   R.map(r=>"<details"+(r.name.startsWith("Vogel")?" open":"")+"><summary>"+r.name+": initial cost "+r.init+", optimal "+r.opt+"</summary><p><b>Phase 1: initial solution</b></p><ol>"+r.s1.map(x=>"<li>"+x+"</li>").join("")+"</ol>"+tbl(c,r.a,s,d,src,dst)+"<p><b>Phase 2: MODI improvement ("+r.it+" step"+(r.it==1?"":"s")+")</b></p><ol>"+r.s2.map(x=>"<li>"+x+"</li>").join("")+"</ol></details>").join("")+"</section>";
+  out.innerHTML=h;out.scrollIntoView({behavior:"smooth"});
+ }catch(e){err.textContent=e.message}}
+
+function load(k){const P=PRESETS[k];if(!P){grid(+$("m").value,+$("n").value);return}
+ $("m").value=P.s.length;$("n").value=P.d.length;grid(P.s.length,P.d.length,P)}
+$("preset").onchange=e=>load(e.target.value);
+$("build").onclick=()=>{const m=Math.min(8,Math.max(1,+$("m").value||1)),n=Math.min(8,Math.max(1,+$("n").value||1));$("m").value=m;$("n").value=n;$("preset").value="c";grid(m,n)};
+$("solve").onclick=solve;
+$("theme").onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme=="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=dark?"light":"dark"};
+load("p");
+</script>
+</body>
+</html>
